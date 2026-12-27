@@ -17,6 +17,24 @@ export const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
+// "2026-12-27" → "Today" / "Tomorrow" / "Yesterday" / "27 Dec" (doosra saal ho to "27 Dec 2027")
+// Date.UTC se din ginte hain, taaki timezone/daylight saving se ek din aage-peeche na ho.
+export const friendlyDate = (date, now = today()) => {
+  const utc = (s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d);
+  };
+  const days = Math.round((utc(date) - utc(now)) / 86400000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Tomorrow";
+  if (days === -1) return "Yesterday";
+  return new Date(utc(date)).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+    ...(date.slice(0, 4) !== now.slice(0, 4) && { year: "numeric" }),
+  });
+};
 // Unique ID: browser ka crypto.randomUUID(); na ho to time + random se fallback
 export const uid = () =>
   globalThis.crypto?.randomUUID?.() ||
@@ -159,6 +177,22 @@ export function metrics(data) {
       .reduce((sum, l) => sum + l.value, 0),
   };
 }
+// Har stage ke deals ki ginti aur total value (dashboard chart ke liye)
+export const stageTotals = (leads) =>
+  STAGES.map((stage) => {
+    const rows = leads.filter((l) => l.stage === stage);
+    return {
+      stage,
+      count: rows.length,
+      value: rows.reduce((sum, l) => sum + l.value, 0),
+    };
+  });
+// Win rate = Won ÷ (Won + Lost), percent mein. Koi deal close na hui ho to null.
+export const winRate = (leads) => {
+  const won = leads.filter((l) => l.stage === "Won").length;
+  const closed = won + leads.filter((l) => l.stage === "Lost").length;
+  return closed ? Math.round((won / closed) * 100) : null;
+};
 // Cascade delete: customer ke saath uske leads aur tasks bhi hatao,
 // warna aise records bach jaate jinka customer hi nahi hai (orphan).
 // filter() naya array deta hai — original data badalta nahi (immutable).

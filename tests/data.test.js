@@ -6,7 +6,15 @@
 // =====================================================================
 import test from "node:test";
 import assert from "node:assert/strict";
-import { demoData, isValidData, metrics, removeCustomer } from "../src/data.js";
+import {
+  demoData,
+  friendlyDate,
+  isValidData,
+  metrics,
+  removeCustomer,
+  stageTotals,
+  winRate,
+} from "../src/data.js";
 // Test 1: dashboard numbers sahi calculate hote hain, aur data badalne par numbers bhi badalte hain
 test("demo metrics are calculated from records", () => {
   const data = demoData();
@@ -50,4 +58,22 @@ test("duplicate record identifiers are rejected", () => {
   const data = demoData();
   data.customers.push(data.customers[0]);
   assert.equal(isValidData(data), false);
+});
+// Test 5: dates padhne layak dikhti hain, mahine/saal badalne par bhi
+test("friendly dates", () => {
+  const now = "2026-12-31";
+  assert.equal(friendlyDate("2026-12-31", now), "Today");
+  assert.equal(friendlyDate("2027-01-01", now), "Tomorrow");
+  assert.equal(friendlyDate("2026-12-30", now), "Yesterday");
+  assert.equal(friendlyDate("2026-12-27", now), "27 Dec");
+  assert.equal(friendlyDate("2027-01-05", now), "5 Jan 2027");
+});
+// Test 6: chart ke totals aur win rate
+test("stage totals and win rate", () => {
+  const { leads } = demoData();
+  const totals = stageTotals(leads);
+  assert.deepEqual(totals[0], { stage: "New", count: 2, value: 115000 });
+  assert.equal(totals.reduce((s, r) => s + r.count, 0), leads.length);
+  assert.equal(winRate(leads), 67);
+  assert.equal(winRate([]), null);
 });

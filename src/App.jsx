@@ -14,7 +14,6 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Route, Routes, useLocation, Link } from "react-router-dom";
 // lucide-react: ready-made SVG icons, har icon ek React component hai
 import {
-  ArrowUpRight,
   ArrowRight,
   Users,
   LayoutDashboard,
@@ -37,11 +36,14 @@ import { useCRM } from "./useCRM";
 import {
   STAGES,
   demoData,
+  friendlyDate,
   metrics,
   money,
   removeCustomer,
+  stageTotals,
   today,
   uid,
+  winRate,
 } from "./data";
 
 // Naam se initials banana: "Aarav Mehta" → "AM" (avatar circle ke liye)
@@ -403,7 +405,7 @@ export default function App() {
           </div>
           <span className="workspace-mark">⌘</span>
         </div>
-        <p className="nav-label">WORKSPACE</p>
+        <p className="nav-label">Menu</p>
         <nav>
           {/* Sidebar links ek array se map() karke banaye. NavLink active page par 'active' class lagata hai. */}
           {[
@@ -425,11 +427,8 @@ export default function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="demo-note">
-            <span className="live-dot" /> YOUR DEMO WORKSPACE
-            <p>
-              A little more organized.
-              <br />A lot more connected.
-            </p>
+            <span className="live-dot" /> Demo workspace
+            <p>Try anything. You can reset it any time.</p>
             <small>
               Fictional data ·{" "}
               {mode === "api" ? "Saved in database" : "Saved in this browser"}
@@ -596,11 +595,10 @@ export default function App() {
 }
 
 // PageHeading: har page ka title block. children = right side ke buttons.
-function PageHeading({ eyebrow, title, description, children }) {
+function PageHeading({ title, description, children }) {
   return (
     <div className="page-heading">
       <div>
-        <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
         <p className="subtitle">{description}</p>
       </div>
@@ -620,16 +618,34 @@ function Dashboard({ data, add, customerName, update }) {
   const pending = data.tasks
     .filter((t) => !t.completed)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  // Active pipeline ki total value: Won/Lost chhod kar baaki leads ka reduce() se sum
-  const activeValue = data.leads
-    .filter((l) => !["Won", "Lost"].includes(l.stage))
-    .reduce((s, l) => s + l.value, 0);
+  // Aaj ka kaam: kitne overdue hain, kitne aaj due hain
+  const overdue = pending.filter((t) => t.dueDate < today()).length;
+  const dueToday = pending.filter((t) => t.dueDate === today()).length;
+  // Chart: har stage ki value. Sabse badi value = poori bar (100%)
+  const stages = stageTotals(data.leads);
+  const maxValue = Math.max(...stages.map((s) => s.value), 1);
+  const openValue = stages
+    .filter((s) => !["Won", "Lost"].includes(s.stage))
+    .reduce((sum, s) => sum + s.value, 0);
+  const rate = winRate(data.leads);
+  const lost = stages.find((s) => s.stage === "Lost").count;
+  const activeCustomers = data.customers.filter(
+    (c) => c.status === "Active",
+  ).length;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  // Focus bar ka title: sabse zaroori baat pehle
+  const focusTitle = overdue
+    ? `${plural(overdue, "follow-up")} overdue${dueToday ? `, ${dueToday} due today` : ""}`
+    : dueToday
+      ? `${plural(dueToday, "follow-up")} due today`
+      : pending.length
+        ? `Nothing due today, ${pending.length} coming up`
+        : "You’re all caught up";
   return (
     <>
       <PageHeading
-        eyebrow="YOUR BUSINESS, AT A GLANCE"
-        title="A good day to grow."
-        description="Here’s what’s happening with your customer relationships."
+        title="Overview"
+        description="What needs attention, and where your deals stand."
       >
         <button onClick={() => add("leads")}>
           <Plus size={17} /> Add lead
@@ -638,75 +654,52 @@ function Dashboard({ data, add, customerName, update }) {
           <Plus size={17} /> Add customer
         </button>
       </PageHeading>
-      <section className="welcome-banner">
+      <section className="focus-bar" aria-label="Today’s focus">
+        <span className="focus-icon">
+          <CheckCheck size={20} />
+        </span>
         <div>
-          <span className="banner-tag">
-            <span className="live-dot" /> KEEP THE MOMENTUM GOING
-          </span>
-          <h2>
-            Great relationships.
-            <br />
-            Better business.
-          </h2>
+          <strong>{focusTitle}</strong>
           <p>
-            You have <strong>{m.active} active opportunities</strong> and{" "}
-            <strong>{pending.length} follow-ups</strong>.<br />
-            Your next big win starts with a small conversation.
+            {pending.length
+              ? `Next: ${pending[0].title} · ${customerName(pending[0].customerId)}`
+              : "Add a task when you plan your next follow-up."}
           </p>
-          <Link to="/leads">
-            Explore your pipeline <ArrowRight size={17} />
-          </Link>
         </div>
-        <div className="banner-art" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="art-card card-a">
-            <span className="art-icon">
-              <Users size={22} />
-            </span>
-            <span>
-              Relationships
-              <br />
-              <strong>Built to last.</strong>
-            </span>
-            <span className="art-tick">✓</span>
-          </div>
-          <div className="art-card card-b">
-            <span className="art-icon">
-              <ArrowUpRight size={25} />
-            </span>
-            <span>
-              One step closer
-              <br />
-              <strong>to your next win.</strong>
-            </span>
-          </div>
-          <div className="art-spark">✳</div>
-        </div>
+        <Link className="button-link" to="/tasks">
+          View tasks <ArrowRight size={17} />
+        </Link>
       </section>
       <section className="stats">
         {[
-          ["Total customers", m.customers, Users, "Your growing network"],
           [
-            "Total leads",
-            m.leads,
+            "Open pipeline",
+            money(openValue),
+            Columns3,
+            plural(m.active, "active deal"),
+          ],
+          [
+            "Won revenue",
+            money(m.revenue),
             BriefcaseBusiness,
-            "Every opportunity, in one place",
+            plural(m.won, "deal") + " won",
           ],
-          ["Active deals", m.active, Columns3, "Conversations in progress"],
           [
-            "Won deals",
-            m.won,
-            CheckCheck,
-            `${money(m.revenue)} in closed value`,
+            "Win rate",
+            rate === null ? "—" : `${rate}%`,
+            CircleCheck,
+            rate === null
+              ? "No closed deals yet"
+              : `${m.won} won, ${lost} lost`,
           ],
+          ["Customers", m.customers, Users, `${activeCustomers} active`],
         ].map(([label, value, Icon, note]) => (
           <article className="stat-card" key={label}>
             <div>
               <span>{label}</span>
               <Icon size={19} />
             </div>
-            <strong>{value.toString().padStart(2, "0")}</strong>
+            <strong>{value}</strong>
             <small>{note}</small>
           </article>
         ))}
@@ -715,56 +708,47 @@ function Dashboard({ data, add, customerName, update }) {
         <section className="panel pipeline-panel">
           <div className="panel-head">
             <div>
-              <h2>Pipeline snapshot</h2>
-              <p>A clear view of your next opportunities</p>
+              <h2>Deal value by stage</h2>
+              <p>Where your money is right now</p>
             </div>
-            <Link to="/leads" aria-label="View sales pipeline">
-              <ArrowUpRight size={21} />
+            <Link to="/leads">
+              View pipeline <ArrowRight size={15} />
             </Link>
           </div>
-          <div className="pipeline-value">
-            <strong>{money(activeValue)}</strong>
-            <span>in active pipeline</span>
-          </div>
-          <div className="segmented-bar">
-            {STAGES.map((stage) => (
-              <span
-                key={stage}
-                className={stageClass(stage)}
-                style={{
-                  flex:
-                    data.leads.filter((l) => l.stage === stage).length || 0.001,
-                }}
-              />
+          <ul className="stage-chart">
+            {stages.map((s) => (
+              <li className="stage-row" key={s.stage}>
+                <span>{s.stage}</span>
+                <span className="stage-track" aria-hidden="true">
+                  {s.value > 0 && (
+                    <span
+                      className={`stage-fill ${stageClass(s.stage)}`}
+                      style={{ width: `${(s.value / maxValue) * 100}%` }}
+                    />
+                  )}
+                </span>
+                <span className="stage-value">
+                  {money(s.value)}
+                  <small>{plural(s.count, "deal")}</small>
+                </span>
+              </li>
             ))}
-          </div>
-          <div className="stage-legend">
-            {STAGES.map((stage) => (
-              <div key={stage}>
-                <span className={`legend-dot ${stageClass(stage)}`} />
-                <span>{stage}</span>
-                <strong>
-                  {data.leads.filter((l) => l.stage === stage).length}
-                </strong>
-              </div>
-            ))}
-          </div>
+          </ul>
         </section>
         <section className="panel">
           <div className="panel-head">
             <div>
               <h2>
-                On your to-do list{" "}
-                <span className="count">{pending.length}</span>
+                Follow-ups <span className="count">{pending.length}</span>
               </h2>
-              <p>Small actions that move things forward</p>
+              <p>Tick one off when it’s done</p>
             </div>
             <Link to="/tasks">
-              <ArrowUpRight size={21} />
+              View all <ArrowRight size={15} />
             </Link>
           </div>
           <div className="mini-tasks">
-            {pending.slice(0, 3).map((t) => (
+            {pending.slice(0, 4).map((t) => (
               <div className="mini-task" key={t.id}>
                 <input
                   type="checkbox"
@@ -774,46 +758,37 @@ function Dashboard({ data, add, customerName, update }) {
                 />
                 <div>
                   <strong>{t.title}</strong>
-                  <small>
-                    {customerName(t.customerId)} ·{" "}
-                    {t.dueDate === today() ? "Today" : t.dueDate}
+                  <small className={t.dueDate < today() ? "late" : ""}>
+                    {customerName(t.customerId)} · {friendlyDate(t.dueDate)}
                   </small>
                 </div>
-                <span
-                  className={`priority-dot ${t.priority.toLowerCase()}`}
-                  title={`${t.priority} priority`}
-                />
+                <Badge>{t.priority}</Badge>
               </div>
             ))}
             {!pending.length && (
-              <p className="caught-up">
-                All caught up. Room for your next big idea.
-              </p>
+              <p className="caught-up">No follow-ups left. Nice work.</p>
             )}
           </div>
-          <Link className="panel-bottom" to="/tasks">
-            View all tasks <ArrowRight size={15} />
-          </Link>
         </section>
       </div>
       <section className="panel recent-panel">
         <div className="panel-head">
           <div>
             <h2>Recent opportunities</h2>
-            <p>Your latest conversations, all in one place</p>
+            <p>The latest deals you added</p>
           </div>
-          <Link className="text-link" to="/leads">
-            View pipeline <ArrowRight size={15} />
+          <Link to="/leads">
+            View all <ArrowRight size={15} />
           </Link>
         </div>
         <div className="table-scroll">
           <table>
             <thead>
               <tr>
-                <th>OPPORTUNITY</th>
-                <th>CUSTOMER</th>
-                <th>VALUE</th>
-                <th>STAGE</th>
+                <th>Opportunity</th>
+                <th>Customer</th>
+                <th>Value</th>
+                <th>Stage</th>
               </tr>
             </thead>
             <tbody>
@@ -822,12 +797,14 @@ function Dashboard({ data, add, customerName, update }) {
                 .slice(0, 4)
                 .map((l) => (
                   <tr key={l.id}>
-                    <td>
+                    <td className="cell-main">
                       <strong>{l.title}</strong>
                     </td>
-                    <td>{customerName(l.customerId)}</td>
-                    <td className="value-cell">{money(l.value)}</td>
-                    <td>
+                    <td data-label="Customer">{customerName(l.customerId)}</td>
+                    <td data-label="Value" className="value-cell">
+                      {money(l.value)}
+                    </td>
+                    <td data-label="Stage">
                       <Badge>{l.stage}</Badge>
                     </td>
                   </tr>
@@ -867,9 +844,8 @@ function Customers({ data, add, edit, remove }) {
   return (
     <>
       <PageHeading
-        eyebrow="PEOPLE FIRST"
-        title="Your customers."
-        description="A little context for every conversation."
+        title="Customers"
+        description="Everyone you work with, in one place."
       >
         <button className="primary" onClick={() => add("customers")}>
           <Plus size={17} /> Add customer
@@ -908,17 +884,17 @@ function Customers({ data, add, edit, remove }) {
           <table>
             <thead>
               <tr>
-                <th>CUSTOMER</th>
-                <th>COMPANY</th>
-                <th>PHONE</th>
-                <th>STATUS</th>
-                <th>ACTIONS</th>
+                <th>Customer</th>
+                <th>Company</th>
+                <th>Phone</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((c, i) => (
                 <tr key={c.id}>
-                  <td>
+                  <td className="cell-main">
                     <div className="person">
                       <span className={`avatar tone-${i % 4}`}>
                         {initials(c.name)}
@@ -929,12 +905,12 @@ function Customers({ data, add, edit, remove }) {
                       </div>
                     </div>
                   </td>
-                  <td>{c.company || "—"}</td>
-                  <td>{c.phone || "—"}</td>
-                  <td>
+                  <td data-label="Company">{c.company || "—"}</td>
+                  <td data-label="Phone">{c.phone || "—"}</td>
+                  <td data-label="Status">
                     <Badge>{c.status}</Badge>
                   </td>
-                  <td>
+                  <td data-label="Actions">
                     <Actions
                       name={c.name}
                       edit={() => edit(c)}
@@ -988,9 +964,8 @@ function Leads({ data, add, edit, remove, update, customerName }) {
   return (
     <>
       <PageHeading
-        eyebrow="TURN CONVERSATIONS INTO OPPORTUNITIES"
-        title="Your sales pipeline."
-        description="From the first hello to the next big win."
+        title="Sales pipeline"
+        description="Move each deal forward, one stage at a time."
       >
         <button className="primary" onClick={() => add("leads")}>
           <Plus size={17} /> Add lead
@@ -1083,9 +1058,8 @@ function Tasks({ data, add, edit, remove, update, customerName }) {
   return (
     <>
       <PageHeading
-        eyebrow="MAKE THE NEXT MOVE"
-        title="Every follow-up matters."
-        description="Stay on top of the little things that build lasting relationships."
+        title="Tasks & follow-ups"
+        description="What to do next, and by when."
       >
         <button className="primary" onClick={() => add("tasks")}>
           <Plus size={17} /> Add task
@@ -1124,7 +1098,7 @@ function Tasks({ data, add, edit, remove, update, customerName }) {
                 <h3>{t.title}</h3>
                 <p>
                   {customerName(t.customerId)} <span>·</span>{" "}
-                  <CalendarDays size={13} /> {t.dueDate}
+                  <CalendarDays size={14} /> {friendlyDate(t.dueDate)}
                   {!t.completed && t.dueDate < today() && (
                     <span className="overdue">Overdue</span>
                   )}
