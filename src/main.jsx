@@ -5,6 +5,8 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import App from "./App";
+// Font app ke saath hi aata hai (Google Fonts par nirbhar nahi)
+import "@fontsource-variable/plus-jakarta-sans";
 import "./styles.css";
 
 // index.html ke <div id="root"> mein poori React app render karo.

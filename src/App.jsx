@@ -408,14 +408,16 @@ export default function App() {
         <nav>
           {/* Sidebar links ek array se map() karke banaye. NavLink active page par 'active' class lagata hai. */}
           {[
-            ["/", "Overview", LayoutDashboard],
-            ["/customers", "Customers", Users],
-            ["/leads", "Sales pipeline", Columns3],
-            ["/tasks", "Tasks & follow-ups", CheckCheck],
-          ].map(([to, label, Icon]) => (
+            ["/", "Overview", LayoutDashboard, "Overview"],
+            ["/customers", "Customers", Users, "Customers"],
+            ["/leads", "Sales pipeline", Columns3, "Pipeline"],
+            ["/tasks", "Tasks & follow-ups", CheckCheck, "Tasks"],
+          ].map(([to, label, Icon, short]) => (
             <NavLink key={to} to={to} end={to === "/"}>
               <Icon size={19} />
-              {label}
+              {/* Phone ke tab bar mein chhota naam, baaki jagah poora */}
+              <span className="nav-long">{label}</span>
+              <span className="nav-short">{short}</span>
               {to === "/tasks" && (
                 <span className="nav-count">
                   {data.tasks.filter((t) => !t.completed).length}
