@@ -33,6 +33,8 @@ import {
 import { useCRM } from "./useCRM";
 // Logo (transparent PNG)
 import logo from "./assets/logo.png";
+// Animation helpers
+import { Roll, Tabs, slideCards, useInView } from "./motion";
 // data.js se pure functions (UI se alag logic)
 import {
   STAGES,
@@ -311,6 +313,10 @@ export default function App() {
   const location = useLocation();
   // URL se current page ka naam (top bar ke breadcrumb ke liye)
   const page = location.pathname.split("/")[1] || "overview";
+  // Sidebar highlight kis link par ho (galat URL par -1 = kahin nahi)
+  const navIndex = ["/", "/customers", "/leads", "/tasks"].indexOf(
+    location.pathname,
+  );
   // Toast 4 second baad apne aap gayab. Cleanup timer clear karta hai taaki purana timer na chale.
   useEffect(() => {
     if (!toast) return;
@@ -392,7 +398,13 @@ export default function App() {
     data.customers.find((c) => c.id === id)?.name || "Unassigned";
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      {/* Peeche dheere chalta gradient (sirf sajawat) */}
+      <div className="backdrop" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+      <aside className="sidebar glass">
         <Link to="/" className="brand">
           <img className="brand-logo" src={logo} alt="" width="40" height="40" />
           clientflow<span className="brand-dot">.</span>
@@ -405,7 +417,8 @@ export default function App() {
           <span className="workspace-mark">⌘</span>
         </div>
         <p className="nav-label">Menu</p>
-        <nav>
+        <nav style={{ "--at": navIndex }}>
+          {navIndex >= 0 && <span className="nav-mark" aria-hidden="true" />}
           {/* Sidebar links ek array se map() karke banaye. NavLink active page par 'active' class lagata hai. */}
           {[
             ["/", "Overview", LayoutDashboard, "Overview"],
@@ -460,7 +473,7 @@ export default function App() {
         </div>
       </aside>
       <div className="main-wrap">
-        <header className="topbar">
+        <header className="topbar glass">
           <div>
             Workspace <span>/</span>{" "}
             <strong>
@@ -622,6 +635,8 @@ function Dashboard({ data, add, customerName, update }) {
   // Aaj ka kaam: kitne overdue hain, kitne aaj due hain
   const overdue = pending.filter((t) => t.dueDate < today()).length;
   const dueToday = pending.filter((t) => t.dueDate === today()).length;
+  // Chart ki bars tab badhti hain jab chart screen par aaye
+  const [chartRef, chartSeen] = useInView();
   // Chart: har stage ki value. Sabse badi value = poori bar (100%)
   const stages = stageTotals(data.leads);
   const maxValue = Math.max(...stages.map((s) => s.value), 1);
@@ -655,7 +670,7 @@ function Dashboard({ data, add, customerName, update }) {
           <Plus size={17} /> Add customer
         </button>
       </PageHeading>
-      <section className="focus-bar" aria-label="Today’s focus">
+      <section className="focus-bar glass" aria-label="Today’s focus">
         <span className="focus-icon">
           <CheckCheck size={20} />
         </span>
@@ -671,29 +686,33 @@ function Dashboard({ data, add, customerName, update }) {
           View tasks <ArrowRight size={17} />
         </Link>
       </section>
-      <section className="stats">
+      <section className="stats glass" aria-label="Key numbers">
         {[
           [
             "Open pipeline",
-            money(openValue),
+            <Roll value={openValue} format={money} />,
             Columns3,
             plural(m.active, "active deal"),
           ],
           [
             "Won revenue",
-            money(m.revenue),
+            <Roll value={m.revenue} format={money} />,
             BriefcaseBusiness,
             plural(m.won, "deal") + " won",
           ],
           [
             "Win rate",
-            rate === null ? "—" : `${rate}%`,
+            rate === null ? (
+              "—"
+            ) : (
+              <Roll value={rate} format={(n) => `${n}%`} />
+            ),
             CircleCheck,
             rate === null
               ? "No closed deals yet"
               : `${m.won} won, ${lost} lost`,
           ],
-          ["Customers", m.customers, Users, `${activeCustomers} active`],
+          ["Customers", <Roll value={m.customers} />, Users, `${activeCustomers} active`],
         ].map(([label, value, Icon, note]) => (
           <article className="stat-card" key={label}>
             <div>
@@ -716,7 +735,7 @@ function Dashboard({ data, add, customerName, update }) {
               View pipeline <ArrowRight size={15} />
             </Link>
           </div>
-          <ul className="stage-chart">
+          <ul className={`stage-chart ${chartSeen ? "seen" : ""}`} ref={chartRef}>
             {stages.map((s) => (
               <li className="stage-row" key={s.stage}>
                 <span>{s.stage}</span>
@@ -973,17 +992,12 @@ function Leads({ data, add, edit, remove, update, customerName }) {
         </button>
       </PageHeading>
       <div className="pipeline-toolbar">
-        <div className="tabs">
-          {["All", ...STAGES].map((s) => (
-            <button
-              key={s}
-              className={filter === s ? "selected" : ""}
-              onClick={() => setFilter(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          label="Filter by stage"
+          options={["All", ...STAGES]}
+          value={filter}
+          onChange={setFilter}
+        />
         <span>{data.leads.length} opportunities</span>
       </div>
       <div className={`kanban ${filter !== "All" ? "filtered" : ""}`}>
@@ -1000,7 +1014,7 @@ function Leads({ data, add, edit, remove, update, customerName }) {
                 {money(leads.reduce((s, l) => s + l.value, 0))}
               </p>
               {leads.map((l) => (
-                <article className="lead-card" key={l.id}>
+                <article className="lead-card" key={l.id} data-card={l.id}>
                   <div className="lead-company">
                     <BriefcaseBusiness size={14} />
                     {customerName(l.customerId)}
@@ -1012,9 +1026,11 @@ function Leads({ data, add, edit, remove, update, customerName }) {
                     <select
                       aria-label={`Stage for ${l.title}`}
                       value={l.stage}
-                      onChange={(e) =>
-                        update("leads", l.id, { stage: e.target.value })
-                      }
+                      onChange={(e) => {
+                        // Value abhi padh lo: animation ka callback thoda baad mein chalta hai
+                        const next = e.target.value;
+                        slideCards(() => update("leads", l.id, { stage: next }));
+                      }}
                     >
                       {STAGES.map((s) => (
                         <option key={s}>{s}</option>
@@ -1068,17 +1084,12 @@ function Tasks({ data, add, edit, remove, update, customerName }) {
       </PageHeading>
       <section className="panel">
         <div className="toolbar">
-          <div className="tabs">
-            {["Pending", "Completed", "All"].map((s) => (
-              <button
-                className={s === filter ? "selected" : ""}
-                key={s}
-                onClick={() => setFilter(s)}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+          <Tabs
+            label="Filter tasks"
+            options={["Pending", "Completed", "All"]}
+            value={filter}
+            onChange={setFilter}
+          />
           <span className="muted">{rows.length} tasks</span>
         </div>
         <div className="task-list">
