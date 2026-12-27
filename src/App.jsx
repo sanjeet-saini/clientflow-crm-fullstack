@@ -25,13 +25,14 @@ import {
   Trash2,
   X,
   RotateCcw,
-  Leaf,
   CalendarDays,
   CircleCheck,
   BriefcaseBusiness,
 } from "lucide-react";
 // Hamara custom hook: data load + localStorage mein save karta hai
 import { useCRM } from "./useCRM";
+// Logo (transparent PNG)
+import logo from "./assets/logo.png";
 // data.js se pure functions (UI se alag logic)
 import {
   STAGES,
@@ -393,9 +394,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <Link to="/" className="brand">
-          <span className="brand-icon">
-            <Leaf size={22} />
-          </span>
+          <img className="brand-logo" src={logo} alt="" width="40" height="40" />
           clientflow<span className="brand-dot">.</span>
         </Link>
         <div className="workspace">
